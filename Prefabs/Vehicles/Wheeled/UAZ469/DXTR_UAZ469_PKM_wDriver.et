@@ -1,0 +1,43 @@
+Vehicle : "{0B4DEA8078B78A9B}Prefabs/Vehicles/Wheeled/UAZ469/UAZ469_PKM.et" {
+ ID "BBCBA43A9778AE21"
+ components {
+  SCR_BaseCompartmentManagerComponent "{20FB66C5DCB8DF72}" {
+   CompartmentSlots {
+    PilotCompartmentSlot PilotCompartment {
+     DefaultOccupantName "Driver"
+    }
+   }
+  }
+ }
+ {
+  // Dedicated Driver Group
+  SCR_AIGroup : "{103AB4ACEED67976}Prefabs/Groups/OPFOR/DXTR_Group_USSR_Empty.et" {
+   ID "0000000000000001"
+   components {
+    SCR_EditableGroupComponent "{50D291F6C83FA532}" {
+     m_UIInfo SCR_EditableGroupUIInfo "{5298E609432D192D}" {
+      m_sFaction "USSR"
+      m_aAuthoredLabels + {
+       FACTION_USSR
+      }
+     }
+    }
+    SCR_GroupIdentityComponent "{56366C5C50AD3CF2}" {
+     m_MilitarySymbol SCR_MilitarySymbol "{56366C5C4E32A359}" {
+      m_Identity OPFOR
+     }
+    }
+   }
+   coords 0 0 0
+   m_faction "USSR"
+   {
+    // YOUR DXTR DRIVER CHARACTER BEHIND THE WHEEL
+    SCR_ChimeraCharacter Driver : "{64BC2E5D21B49533}Prefabs/Characters/Factions/OPFOR/USSR_Army/DXTR_Character_USSR_Driver.et" {
+     ID "6A7301CE494F4FA4"
+     Name "Driver"
+     coords 0 0 0
+    }
+   }
+  }
+ }
+}

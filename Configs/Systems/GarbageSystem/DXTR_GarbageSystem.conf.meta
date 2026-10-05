@@ -1,0 +1,17 @@
+MetaFileClass {
+ Name "{E816D052D17DFA9F}Configs/Systems/GarbageSystem/DXTR_GarbageSystem.conf"
+ Configurations {
+  CONFResourceClass PC {
+  }
+  CONFResourceClass XBOX_ONE : PC {
+  }
+  CONFResourceClass XBOX_SERIES : PC {
+  }
+  CONFResourceClass PS4 : PC {
+  }
+  CONFResourceClass PS5 : PC {
+  }
+  CONFResourceClass HEADLESS : PC {
+  }
+ }
+}

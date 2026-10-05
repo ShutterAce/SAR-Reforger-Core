@@ -1,0 +1,17 @@
+SCR_TimedWaypoint : "{49CED34BBCD060F0}Prefabs/AI/Waypoints/AIWaypoint_Base.et" {
+ ID "663CBEF736DEBDE0"
+ Type "Scout"
+ Title "Scout waypoint"
+ AIBehaviorTree "{B3B5C3DEED39F11D}AI/BehaviorTrees/Waypoints/WP_Scout.bt"
+ AIBehaviorTreeMoveTo "{A3755C1F88DED8D6}AI/BehaviorTrees/Waypoints/WP_Move.bt"
+ CompletionRadius 20
+ Autocomplete 0
+ m_aSettings {
+  SCR_AIGroupCombatModeSetting "{68CA5071BAFB03AC}" {
+   m_eCombatMode RETURN_FIRE
+  }
+ }
+ m_TimedWaypointParameters SCR_AITimedWaypointParameters "{68CA5071833A8DAB}" {
+  m_holdingTime 600
+ }
+}

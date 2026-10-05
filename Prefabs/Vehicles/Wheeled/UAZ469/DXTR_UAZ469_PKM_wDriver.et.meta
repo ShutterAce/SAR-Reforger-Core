@@ -1,0 +1,17 @@
+MetaFileClass {
+ Name "{C26625FB68FBBC89}Prefabs/Vehicles/Wheeled/UAZ469/DXTR_UAZ469_PKM_Crewed.et"
+ Configurations {
+  EntityTemplateResourceClass PC {
+  }
+  EntityTemplateResourceClass XBOX_ONE : PC {
+  }
+  EntityTemplateResourceClass XBOX_SERIES : PC {
+  }
+  EntityTemplateResourceClass PS4 : PC {
+  }
+  EntityTemplateResourceClass PS5 : PC {
+  }
+  EntityTemplateResourceClass HEADLESS : PC {
+  }
+ }
+}

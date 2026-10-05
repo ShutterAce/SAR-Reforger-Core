@@ -1,0 +1,8 @@
+GameProject {
+ ID "DXTR_SAR_Reforger_Core"
+ GUID "6A1CE4A787F29AB3"
+ TITLE "SAR Reforger Core"
+ Dependencies {
+  "58D0FB3206B6F859"
+ }
+}

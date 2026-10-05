@@ -1,0 +1,22 @@
+SCR_BaseGameMode : "{ECEEDB2D3737204B}Prefabs/Systems/ScenarioFramework/GameModeSF.et" {
+ ID "56B2B479C6B96951"
+ components {
+  GarbageSystemConfigComponent "{6A1E32A42BC4EB44}" {
+   Config "{E816D052D17DFA9F}Configs/Systems/GarbageSystem/DXTR_GarbageSystem.conf"
+  }
+  SCR_HUDManagerComponent "{6A1E32A2BD3E647D}" {
+   InfoDisplays {
+    SCR_StaminaBlurEffect "{6A1E32A294CC2BBF}" {
+    }
+    StanceIndicator "{6A1E32A2FB49C5BD}" {
+    }
+   }
+  }
+  SCR_NametagConfigComponent "{571AA9E54FC9210D}" {
+   m_sConfigPath "{09F7AAA14A642683}Configs/NameTags/NametagFriendlies.conf"
+  }
+  SCR_NotificationSenderComponent "{56FA84B04BE7D4C0}" {
+   Enabled 0
+  }
+ }
+}

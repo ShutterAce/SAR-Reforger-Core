@@ -1,0 +1,17 @@
+SCR_SpawnPoint : "{E7F4D5562F48DDE4}Prefabs/MP/Spawning/SpawnPoint_Base.et" {
+ ID "544EB04DCBFBD126"
+ components {
+  SCR_MapDescriptorComponent "{54C659A97C47BDE2}" {
+   DisplayName "RATTLER"
+   VisibleOnMap 1
+   ShowTerrainElevation 1
+   MapItemDescriptor 1
+   UnitType Infantry
+  }
+ }
+ m_sFaction "US"
+ m_Info SCR_UIInfo "{56B4CC4ECACA2C37}" {
+  Name "INFIL"
+  Icon "{46FB2FB2C2125A3C}UI/Textures/Flags/US-flag-base-3it.edds"
+ }
+}
