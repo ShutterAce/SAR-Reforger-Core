@@ -1,0 +1,17 @@
+MetaFileClass {
+ Name "{2D7AC3D85800D1A6}Prefabs/AI/Waypoints/DXTR_AIWaypoint_Loiter_Timed.et"
+ Configurations {
+  EntityTemplateResourceClass PC {
+  }
+  EntityTemplateResourceClass XBOX_ONE : PC {
+  }
+  EntityTemplateResourceClass XBOX_SERIES : PC {
+  }
+  EntityTemplateResourceClass PS4 : PC {
+  }
+  EntityTemplateResourceClass PS5 : PC {
+  }
+  EntityTemplateResourceClass HEADLESS : PC {
+  }
+ }
+}

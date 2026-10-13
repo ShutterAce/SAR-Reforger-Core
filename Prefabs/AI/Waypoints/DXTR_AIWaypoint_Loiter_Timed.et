@@ -1,0 +1,7 @@
+SCR_DefendWaypoint : "{4ECD14650D82F5CA}Prefabs/AI/Waypoints/AIWaypoint_Loiter_CO.et" {
+ ID "663CBEF736DEBDE0"
+ CompletionRadius 25
+ m_TimedWaypointParameters SCR_AITimedWaypointParameters "{60D1159B08567D75}" {
+  m_holdingTime 60
+ }
+}
