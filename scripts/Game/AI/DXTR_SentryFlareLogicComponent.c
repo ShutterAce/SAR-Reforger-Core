@@ -73,7 +73,6 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 		m_PerceptionComp.GetTargetsList(targets, true);
 
 		// --- COOLDOWN / RESET LOGIC ---
-		// If a flare has been fired, check if the group is no longer alerted (no active targets)
 		if (m_bHasFiredFlare)
 		{
 			if (m_bSingleUseOnly)
@@ -89,7 +88,6 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 				}
 			}
 
-			// If no valid targets remain, reset the state so they can launch another flare if re-engaged
 			if (!hasValidTarget)
 			{
 				m_bHasFiredFlare = false;
@@ -178,10 +176,7 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 	protected void SpawnFlare(vector origin)
 	{
 		if (m_sFlarePrefab.IsEmpty())
-		{
-			Print("[DXTR_Debug] ERROR: m_sFlarePrefab is EMPTY!", LogLevel.ERROR);
 			return;
-		}
 
 		vector spawnPos = origin;
 		spawnPos[1] = spawnPos[1] + m_fFlareHeight;
@@ -197,23 +192,23 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 
 		if (flareEnt)
 		{
-			if (m_bDebugMode)
-				Print(string.Format("[DXTR_Debug] SUCCESS: Flare spawned at %1", spawnPos.ToString()), LogLevel.NORMAL);
-
 			Physics phys = flareEnt.GetPhysics();
 			if (phys)
 			{
-				vector flareVelocity = Vector(1.2, -1.5, 0.8);
+				phys.SetActive(true);
+
+				vector flareVelocity = Vector(0.5, -1.8, 0.3); 
 				phys.SetVelocity(flareVelocity);
 			}
 
-			GetGame().GetCallqueue().CallLater(DeleteFlare, 25000, false, flareEnt);
+			GetGame().GetCallqueue().CallLater(DeleteFlare, 20000, false, flareEnt);
 
 			AlertNearbyGroups(origin, m_fAlertRadius);
 		}
 	}
 
-	protected void DeleteFlare(IEntity flareEnt)
+	//! Must be public for CallLater invocation
+	void DeleteFlare(IEntity flareEnt)
 	{
 		if (flareEnt)
 		{
@@ -224,7 +219,7 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 		}
 	}
 
-	protected void AlertNearbyGroups(vector flareOrigin, float searchRadius)
+protected void AlertNearbyGroups(vector flareOrigin, float searchRadius)
 	{
 		IEntity sentryOwner = GetOwner();
 		FactionAffiliationComponent sentryFactionComp;
