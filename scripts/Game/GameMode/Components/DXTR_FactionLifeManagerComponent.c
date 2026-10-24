@@ -1,4 +1,4 @@
-[ComponentEditorProps(category: "GameMode/Components", description: "Manages limited player lives, faction slot burning, and slot attrition.")]
+[ComponentEditorProps(category: "GameMode/Components", description: "Manages limited player lives, faction slot burning, and slot attrition based on map capacity.")]
 class DXTR_FactionLifeManagerComponentClass : SCR_BaseGameModeComponentClass
 {
 }
@@ -8,14 +8,11 @@ class DXTR_FactionLifeManagerComponent : SCR_BaseGameModeComponent
 	[Attribute("FIA", UIWidgets.EditBox, "Faction key to enforce life/slot limits on.")]
 	protected string m_sTargetFactionKey;
 
-	[Attribute("20.0", UIWidgets.EditBox, "Max percentage of server slots allowed for this faction (0-100).")]
-	protected float m_fSlotPercentage;
+	[Attribute("2", UIWidgets.EditBox, "Starting lives allocated per map slot (e.g., 1, 2, 3). Total pool = Map Slots * Lives Per Slot.")]
+	protected int m_iLivesPerSlot;
 
-	[Attribute("64", UIWidgets.EditBox, "Server max player capacity used for slot math.")]
-	protected int m_iServerCapacity;
-
-	[Attribute("1", UIWidgets.EditBox, "Starting lives per player.")]
-	protected int m_iDefaultLives;
+	[Attribute("10", UIWidgets.EditBox, "Seconds player has to accept respawn before forfeiting slot.")]
+	protected float m_fRespawnPromptTimeout;
 
 	[Attribute("120", UIWidgets.EditBox, "Disconnect grace period in seconds before the slot is forfeited.")]
 	protected float m_fDisconnectGracePeriod;
@@ -29,9 +26,10 @@ class DXTR_FactionLifeManagerComponent : SCR_BaseGameModeComponent
 	protected static const int GRACE_CHECK_INTERVAL_MS = 5000;
 	protected static const int KICK_DELAY_MS = 1000;
 
-	// Server-side state
+	// Server-side State Tracking
+	protected int m_iInitialMapSlots;
 	protected int m_iBurnedSlots;
-	protected ref map<string, int> m_mPlayerLives = new map<string, int>();          // identity -> lives
+	protected ref map<string, int> m_mPlayerLives = new map<string, int>();          // identity -> remaining lives
 	protected ref map<int, string> m_mPlayerIdToIdentity = new map<int, string>();   // active playerId -> identity
 	protected ref map<string, float> m_mDisconnectTime = new map<string, float>();   // identity -> world time (ms)
 
@@ -43,6 +41,9 @@ class DXTR_FactionLifeManagerComponent : SCR_BaseGameModeComponent
 		if (!Replication.IsServer())
 			return;
 
+		// 1. Read native map slots dynamically from the Faction/Player Manager
+		m_iInitialMapSlots = FetchMapFactionSlots(m_sTargetFactionKey);
+
 		SCR_BaseGameMode gameMode = SCR_BaseGameMode.Cast(GetGame().GetGameMode());
 		if (gameMode)
 		{
@@ -53,7 +54,9 @@ class DXTR_FactionLifeManagerComponent : SCR_BaseGameModeComponent
 
 		GetGame().GetCallqueue().CallLater(CheckDisconnectTimeouts, GRACE_CHECK_INTERVAL_MS, true);
 
-		Print(string.Format("[FactionLifeManager] Initialized for %1. Max slots: %2", m_sTargetFactionKey, GetMaxFactionSlots()), LogLevel.NORMAL);
+		int totalLifePool = m_iInitialMapSlots * m_iLivesPerSlot;
+		Print(string.Format("[FactionLifeManager] Initialized for %1 | Map Slots: %2 | Lives Per Slot: %3 | Total Life Pool: %4", 
+			m_sTargetFactionKey, m_iInitialMapSlots, m_iLivesPerSlot, totalLifePool), LogLevel.NORMAL);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -76,7 +79,6 @@ class DXTR_FactionLifeManagerComponent : SCR_BaseGameModeComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
-	// Registers lives when a player spawns as the restricted faction.
 	protected void OnPlayerSpawnedHandler(int playerId, IEntity controlledEntity)
 	{
 		if (!Replication.IsServer())
@@ -96,11 +98,10 @@ class DXTR_FactionLifeManagerComponent : SCR_BaseGameModeComponent
 		int lives;
 		if (!m_mPlayerLives.Find(identity, lives))
 		{
-			m_mPlayerLives.Set(identity, m_iDefaultLives);
+			m_mPlayerLives.Set(identity, m_iLivesPerSlot);
 			return;
 		}
 
-		// Returning player whose slot was already burned
 		if (lives <= 0)
 			KickForBurnedSlot(playerId);
 	}
@@ -117,7 +118,7 @@ class DXTR_FactionLifeManagerComponent : SCR_BaseGameModeComponent
 
 		string identity;
 		if (!m_mPlayerIdToIdentity.Find(playerId, identity))
-			return; // not under the restricted faction
+			return;
 
 		int lives;
 		if (!m_mPlayerLives.Find(identity, lives) || lives <= 0)
@@ -146,7 +147,7 @@ class DXTR_FactionLifeManagerComponent : SCR_BaseGameModeComponent
 
 		int lives;
 		if (!m_mPlayerLives.Find(identity, lives) || lives <= 0)
-			return; // already burned (e.g. our own kick)
+			return;
 
 		m_mDisconnectTime.Set(identity, GetGame().GetWorld().GetWorldTime());
 	}
@@ -172,7 +173,7 @@ class DXTR_FactionLifeManagerComponent : SCR_BaseGameModeComponent
 			m_mDisconnectTime.Remove(identity);
 			m_mPlayerLives.Set(identity, 0);
 			m_iBurnedSlots++;
-			Print(string.Format("[FactionLifeManager] Disconnect grace expired. Slot forfeited. Max slots now: %1", GetMaxFactionSlots()), LogLevel.WARNING);
+			Print(string.Format("[FactionLifeManager] Disconnect grace expired. Slot forfeited. Max slots remaining: %1", GetMaxFactionSlots()), LogLevel.WARNING);
 		}
 	}
 
@@ -180,7 +181,6 @@ class DXTR_FactionLifeManagerComponent : SCR_BaseGameModeComponent
 	protected void BurnSlot(int playerId)
 	{
 		m_iBurnedSlots++;
-
 		Print(string.Format("[FactionLifeManager] Permanent attrition. %1 max slots now: %2", m_sTargetFactionKey, GetMaxFactionSlots()), LogLevel.WARNING);
 
 		KickForBurnedSlot(playerId);
@@ -189,7 +189,6 @@ class DXTR_FactionLifeManagerComponent : SCR_BaseGameModeComponent
 	//------------------------------------------------------------------------------------------------
 	protected void KickForBurnedSlot(int playerId)
 	{
-		// Delay so the death event finishes processing first
 		GetGame().GetCallqueue().CallLater(KickPlayerDelayed, KICK_DELAY_MS, false, playerId);
 	}
 
@@ -201,23 +200,37 @@ class DXTR_FactionLifeManagerComponent : SCR_BaseGameModeComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	// Dynamically calculates remaining faction capacity based on map slots minus burned slots
 	int GetMaxFactionSlots()
 	{
-		int cap = Math.Floor(m_iServerCapacity * m_fSlotPercentage / 100.0);
-		if (cap < 1 && m_fSlotPercentage > 0)
-			cap = 1;
-
-		return Math.Max(cap - m_iBurnedSlots, 0);
+		return Math.Max(m_iInitialMapSlots - m_iBurnedSlots, 0);
 	}
 
 	//------------------------------------------------------------------------------------------------
-	// Call this from your faction-selection / join flow (server-side).
+	// Queries native map capacity for the target faction
+	protected int FetchMapFactionSlots(string factionKey)
+	{
+		SCR_FactionManager factionMgr = SCR_FactionManager.Cast(GetGame().GetFactionManager());
+		if (factionMgr)
+		{
+			SCR_Faction faction = SCR_Faction.Cast(factionMgr.GetFactionByKey(factionKey));
+			if (faction && faction.GetPlayerLimit() > 0)
+				return faction.GetPlayerLimit();
+		}
+		
+		PlayerManager playerMgr = GetGame().GetPlayerManager();
+		if (playerMgr && playerMgr.GetPlayerCount() > 0)
+			return playerMgr.GetPlayerCount();
+
+		return 8; // Fallback default if unassigned in editor
+	}
+
+	//------------------------------------------------------------------------------------------------
 	bool CanJoinRestrictedFaction(string factionKey, int requestingPlayerId = -1)
 	{
 		if (factionKey != m_sTargetFactionKey)
 			return true;
 
-		// Returning players with burned slots are always denied
 		if (requestingPlayerId > 0)
 		{
 			int lives;
@@ -225,7 +238,7 @@ class DXTR_FactionLifeManagerComponent : SCR_BaseGameModeComponent
 				return false;
 		}
 
-		int count = GetActiveFactionPlayerCount(factionKey) + m_mDisconnectTime.Count(); // disconnected players still hold a slot during grace
+		int count = GetActiveFactionPlayerCount(factionKey) + m_mDisconnectTime.Count();
 		int max = GetMaxFactionSlots();
 
 		if (count >= max)
@@ -263,7 +276,6 @@ class DXTR_FactionLifeManagerComponent : SCR_BaseGameModeComponent
 		string id = GetGame().GetBackendApi().GetPlayerIdentityId(playerId);
 		if (id.IsEmpty())
 		{
-			// Workbench / offline fallback only
 			PlayerManager playerMgr = GetGame().GetPlayerManager();
 			if (playerMgr)
 				id = playerMgr.GetPlayerName(playerId);
@@ -273,7 +285,7 @@ class DXTR_FactionLifeManagerComponent : SCR_BaseGameModeComponent
 
 	//------------------------------------------------------------------------------------------------
 	string GetTargetFactionKey() { return m_sTargetFactionKey; }
-	int GetDefaultLives() { return m_iDefaultLives; }
+	int GetLivesPerSlot() { return m_iLivesPerSlot; }
 	string GetDisclaimerTitle() { return m_sDisclaimerTitle; }
 	string GetDisclaimerText() { return m_sDisclaimerText; }
 }
