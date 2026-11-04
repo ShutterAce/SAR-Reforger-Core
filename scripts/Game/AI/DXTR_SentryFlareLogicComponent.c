@@ -41,7 +41,7 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 		SetEventMask(owner, EntityEvent.INIT | EntityEvent.FRAME);
 		
 		if (m_bDebugMode)
-			Print(string.Format("[DXTR_Debug] Sentry Flare Component initialized on %1", owner.GetName()), LogLevel.NORMAL);
+			Print(string.Format("[DXTR_Flare] Sentry Flare Component initialized on %1", owner.GetName()), LogLevel.NORMAL);
 	}
 
 	override void EOnFrame(IEntity owner, float timeSlice)
@@ -57,7 +57,7 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 			{
 				m_bInitialized = true;
 				if (m_bDebugMode)
-					Print(string.Format("[DXTR_Debug] Successfully acquired PerceptionComponent for group: %1", owner.GetName()), LogLevel.NORMAL);
+					Print(string.Format("[DXTR_Flare] Successfully acquired PerceptionComponent for group: %1", owner.GetName()), LogLevel.NORMAL);
 			}
 			else
 			{
@@ -92,7 +92,7 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 			{
 				m_bHasFiredFlare = false;
 				if (m_bDebugMode)
-					Print(string.Format("[DXTR_Debug] Threat cleared for %1. Sentry flare trigger reset.", owner.GetName()), LogLevel.NORMAL);
+					Print(string.Format("[DXTR_Flare] Threat cleared for %1. Sentry flare trigger reset.", owner.GetName()), LogLevel.NORMAL);
 			}
 			return;
 		}
@@ -120,7 +120,7 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 			if (m_aParsedFactions.Contains(targetKey))
 			{
 				if (m_bDebugMode)
-					Print(string.Format("[DXTR_Debug] Hostile target detected! Faction: %1. Triggering flare...", targetKey), LogLevel.NORMAL);
+					Print(string.Format("[DXTR_Flare] Hostile target detected! Faction: %1. Triggering flare...", targetKey), LogLevel.NORMAL);
 
 				m_bHasFiredFlare = true;
 				SpawnFlare(owner.GetOrigin());
@@ -213,7 +213,7 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 		if (flareEnt)
 		{
 			if (m_bDebugMode)
-				Print("[DXTR_Debug] Flare burned out. Deleting entity.", LogLevel.NORMAL);
+				Print("[DXTR_Flare] Flare burned out. Deleting entity.", LogLevel.NORMAL);
 
 			SCR_EntityHelper.DeleteEntityAndChildren(flareEnt);
 		}
@@ -251,14 +251,14 @@ protected void AlertNearbyGroups(vector flareOrigin, float searchRadius)
 
 		if (!sentryFactionComp)
 		{
-			if (m_bDebugMode) Print("[DXTR_Debug] QRF ERROR: Sentry faction component missing after deep search!", LogLevel.ERROR);
+			if (m_bDebugMode) Print("[DXTR_Flare] QRF ERROR: Sentry faction component missing after deep search!", LogLevel.ERROR);
 			return;
 		}
 
 		Faction sentryFaction = sentryFactionComp.GetAffiliatedFaction();
 		if (!sentryFaction)
 		{
-			if (m_bDebugMode) Print("[DXTR_Debug] QRF ERROR: Affiliated faction is null!", LogLevel.ERROR);
+			if (m_bDebugMode) Print("[DXTR_Flare] QRF ERROR: Affiliated faction is null!", LogLevel.ERROR);
 			return;
 		}
 
@@ -273,7 +273,7 @@ protected void AlertNearbyGroups(vector flareOrigin, float searchRadius)
 		aiWorld.GetAIAgents(outAgents);
 
 		if (m_bDebugMode)
-			Print(string.Format("[DXTR_Debug] QRF: Scanning %1 total world AI agents for Faction '%2'...", outAgents.Count(), sentryFaction.GetFactionKey()), LogLevel.NORMAL);
+			Print(string.Format("[DXTR_Flare] QRF: Scanning %1 total world AI agents for Faction '%2'...", outAgents.Count(), sentryFaction.GetFactionKey()), LogLevel.NORMAL);
 
 		ref array<SCR_AIGroup> processedGroups = {};
 
@@ -309,7 +309,7 @@ protected void AlertNearbyGroups(vector flareOrigin, float searchRadius)
 			Resource res = Resource.Load("{B3E7B8DC2BAB8ACC}Prefabs/AI/Waypoints/AIWaypoint_SearchAndDestroy.et");
 			if (!res.IsValid())
 			{
-				Print("[DXTR_Debug] ERROR: Waypoint Prefab is Invalid!", LogLevel.ERROR);
+				Print("[DXTR_Flare] ERROR: Waypoint Prefab is Invalid!", LogLevel.ERROR);
 				continue;
 			}
 
@@ -320,7 +320,7 @@ protected void AlertNearbyGroups(vector flareOrigin, float searchRadius)
 				group.AddWaypoint(wp);
 
 				if (m_bDebugMode)
-					Print(string.Format("[DXTR_Debug] DISPATCH SUCCESS: Group %1 (%2m away) routed to flare!", group.GetName(), dist.ToString()), LogLevel.NORMAL);
+					Print(string.Format("[DXTR_Flare] DISPATCH SUCCESS: Group %1 (%2m away) routed to flare!", group.GetName(), dist.ToString()), LogLevel.NORMAL);
 			}
 		}
 	}
