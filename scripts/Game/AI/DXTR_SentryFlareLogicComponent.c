@@ -20,13 +20,19 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 	[Attribute("false", UIWidgets.CheckBox, "If true, flare fires only once per mission. If false, resets when threat clears.")]
 	protected bool m_bSingleUseOnly;
 
+	[Attribute("0.5", UIWidgets.EditBox, "Scan interval in seconds (default 0.5s for performance)")]
+	protected float m_fScanInterval;
+
 	[Attribute("true", UIWidgets.CheckBox, "Enable verbose script console debug logging")]
 	protected bool m_bDebugMode;
 
 	protected bool m_bHasFiredFlare = false;
 	protected bool m_bInitialized = false;
 	protected float m_fInitTimer = 0.0;
+	protected float m_fScanTimer = 0.0;
+	
 	protected ref array<string> m_aParsedFactions = new array<string>();
+	protected ref array<BaseTarget> m_aTargets = new array<BaseTarget>();
 	protected PerceptionComponent m_PerceptionComp;
 
 	override void OnPostInit(IEntity owner)
@@ -46,6 +52,7 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 
 	override void EOnFrame(IEntity owner, float timeSlice)
 	{
+		// Initialization delay to allow perception/AI hierarchy to spawn
 		if (!m_bInitialized)
 		{
 			m_fInitTimer += timeSlice;
@@ -69,8 +76,15 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 		if (!m_PerceptionComp)
 			return;
 
-		array<BaseTarget> targets = {};
-		m_PerceptionComp.GetTargetsList(targets, true);
+		// Throttle scan ticks to m_fScanInterval (0.5s) instead of running on every frame
+		m_fScanTimer += timeSlice;
+		if (m_fScanTimer < m_fScanInterval)
+			return;
+
+		m_fScanTimer = 0.0;
+
+		m_aTargets.Clear();
+		m_PerceptionComp.GetTargetsList(m_aTargets, true);
 
 		// --- COOLDOWN / RESET LOGIC ---
 		if (m_bHasFiredFlare)
@@ -79,7 +93,7 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 				return;
 
 			bool hasValidTarget = false;
-			foreach (BaseTarget t : targets)
+			foreach (BaseTarget t : m_aTargets)
 			{
 				if (t && t.GetTargetEntity())
 				{
@@ -98,7 +112,7 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 		}
 
 		// --- DETECT THREAT & FIRE FLARE ---
-		foreach (BaseTarget target : targets)
+		foreach (BaseTarget target : m_aTargets)
 		{
 			if (!target)
 				continue;
@@ -176,7 +190,10 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 	protected void SpawnFlare(vector origin)
 	{
 		if (m_sFlarePrefab.IsEmpty())
+		{
+			if (m_bDebugMode) Print("[DXTR_Flare] ERROR: m_sFlarePrefab is EMPTY!", LogLevel.ERROR);
 			return;
+		}
 
 		vector spawnPos = origin;
 		spawnPos[1] = spawnPos[1] + m_fFlareHeight;
@@ -192,17 +209,27 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 
 		if (flareEnt)
 		{
+			if (m_bDebugMode)
+				Print(string.Format("[DXTR_Flare] SUCCESS: Flare spawned at %1", spawnPos.ToString()), LogLevel.NORMAL);
+
 			Physics phys = flareEnt.GetPhysics();
 			if (phys)
 			{
+				// Ensure physics body is active and dynamic in Reforger 1.9
 				phys.SetActive(true);
-
-				vector flareVelocity = Vector(0.5, -1.8, 0.3); 
+				
+				// Set initial velocity vector (downward drift + horizontal wind drift)
+				vector flareVelocity = Vector(0.5, -2.5, 0.3); 
 				phys.SetVelocity(flareVelocity);
+				
+				// Force rigid body activation to prevent 1.9 dynamic body freezing
+				phys.ApplyImpulse(Vector(0, -0.1, 0));
 			}
 
+			// Schedule burnout deletion (20 seconds)
 			GetGame().GetCallqueue().CallLater(DeleteFlare, 20000, false, flareEnt);
 
+			// Alert nearby friendly groups within search radius
 			AlertNearbyGroups(origin, m_fAlertRadius);
 		}
 	}
@@ -219,7 +246,7 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 		}
 	}
 
-protected void AlertNearbyGroups(vector flareOrigin, float searchRadius)
+	protected void AlertNearbyGroups(vector flareOrigin, float searchRadius)
 	{
 		IEntity sentryOwner = GetOwner();
 		FactionAffiliationComponent sentryFactionComp;
