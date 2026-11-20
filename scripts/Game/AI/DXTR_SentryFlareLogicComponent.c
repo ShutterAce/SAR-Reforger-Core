@@ -14,6 +14,12 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 	[Attribute("50", UIWidgets.EditBox, "Height (meters) above sentry origin to spawn the flare")]
 	protected float m_fFlareHeight;
 
+	[Attribute("2.2", UIWidgets.EditBox, "Downward fall speed (meters per second)")]
+	protected float m_fFallSpeed;
+
+	[Attribute("20", UIWidgets.EditBox, "Burnout lifetime (seconds) before flare deletes")]
+	protected float m_fBurnDuration;
+
 	[Attribute("300", UIWidgets.EditBox, "Radius (meters) to alert nearby friendly AI groups")]
 	protected float m_fAlertRadius;
 
@@ -30,29 +36,46 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 	protected bool m_bInitialized = false;
 	protected float m_fInitTimer = 0.0;
 	protected float m_fScanTimer = 0.0;
-	
+
+	// Active flare tracking for reliable descent & burnout
+	protected IEntity m_ActiveFlare;
+	protected float m_fFlareLifeTimer = 0.0;
+	protected vector m_vWindDrift;
+
 	protected ref array<string> m_aParsedFactions = new array<string>();
 	protected ref array<BaseTarget> m_aTargets = new array<BaseTarget>();
 	protected PerceptionComponent m_PerceptionComp;
 
+	//------------------------------------------------------------------------------------------------
 	override void OnPostInit(IEntity owner)
 	{
 		super.OnPostInit(owner);
-		
+
+		// Only execute AI perception and entity spawning on the server/authority
+		if (!Replication.IsServer())
+			return;
+
 		if (!m_sTargetFactions.IsEmpty())
 		{
 			m_sTargetFactions.Split(",", m_aParsedFactions, true);
 		}
-		
+
 		SetEventMask(owner, EntityEvent.INIT | EntityEvent.FRAME);
-		
+
 		if (m_bDebugMode)
 			Print(string.Format("[DXTR_Flare] Sentry Flare Component initialized on %1", owner.GetName()), LogLevel.NORMAL);
 	}
 
+	//------------------------------------------------------------------------------------------------
 	override void EOnFrame(IEntity owner, float timeSlice)
 	{
-		// Initialization delay to allow perception/AI hierarchy to spawn
+		// --- 1. UPDATE ACTIVE FLARE DESCENT & BURNOUT ---
+		if (m_ActiveFlare)
+		{
+			UpdateActiveFlare(timeSlice);
+		}
+
+		// --- 2. DELAYED PERCEPTION INITIALIZATION ---
 		if (!m_bInitialized)
 		{
 			m_fInitTimer += timeSlice;
@@ -64,7 +87,7 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 			{
 				m_bInitialized = true;
 				if (m_bDebugMode)
-					Print(string.Format("[DXTR_Flare] Successfully acquired PerceptionComponent for group: %1", owner.GetName()), LogLevel.NORMAL);
+					Print(string.Format("[DXTR_Flare] Successfully acquired PerceptionComponent for: %1", owner.GetName()), LogLevel.NORMAL);
 			}
 			else
 			{
@@ -76,7 +99,7 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 		if (!m_PerceptionComp)
 			return;
 
-		// Throttle scan ticks to m_fScanInterval (0.5s) instead of running on every frame
+		// --- 3. THROTTLED THREAT SCAN ---
 		m_fScanTimer += timeSlice;
 		if (m_fScanTimer < m_fScanInterval)
 			return;
@@ -86,7 +109,7 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 		m_aTargets.Clear();
 		m_PerceptionComp.GetTargetsList(m_aTargets, true);
 
-		// --- COOLDOWN / RESET LOGIC ---
+		// --- 4. COOLDOWN / RESET LOGIC ---
 		if (m_bHasFiredFlare)
 		{
 			if (m_bSingleUseOnly)
@@ -111,7 +134,7 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 			return;
 		}
 
-		// --- DETECT THREAT & FIRE FLARE ---
+		// --- 5. DETECT THREAT & FIRE FLARE ---
 		foreach (BaseTarget target : m_aTargets)
 		{
 			if (!target)
@@ -143,6 +166,80 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 		}
 	}
 
+	//------------------------------------------------------------------------------------------------
+	protected void UpdateActiveFlare(float timeSlice)
+	{
+		if (!m_ActiveFlare)
+			return;
+
+		m_fFlareLifeTimer += timeSlice;
+
+		// Check burnout duration or ground impact
+		vector currentPos = m_ActiveFlare.GetOrigin();
+		float groundY = GetGame().GetWorld().GetSurfaceY(currentPos[0], currentPos[2]);
+
+		if (m_fFlareLifeTimer >= m_fBurnDuration || currentPos[1] <= groundY + 0.2)
+		{
+			if (m_bDebugMode)
+				Print("[DXTR_Flare] Flare burned out or hit ground. Deleting entity.", LogLevel.NORMAL);
+
+			SCR_EntityHelper.DeleteEntityAndChildren(m_ActiveFlare);
+			m_ActiveFlare = null;
+			return;
+		}
+
+		// Move flare smoothly downward + apply wind drift
+		vector nextPos = currentPos;
+		nextPos[0] = nextPos[0] + (m_vWindDrift[0] * timeSlice);
+		nextPos[1] = nextPos[1] - (m_fFallSpeed * timeSlice);
+		nextPos[2] = nextPos[2] + (m_vWindDrift[2] * timeSlice);
+
+		m_ActiveFlare.SetOrigin(nextPos);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void SpawnFlare(vector origin)
+	{
+		if (m_sFlarePrefab.IsEmpty())
+		{
+			if (m_bDebugMode)
+				Print("[DXTR_Flare] ERROR: m_sFlarePrefab is EMPTY!", LogLevel.ERROR);
+			return;
+		}
+
+		// Clean up any existing flare owned by this sentry before spawning a new one
+		if (m_ActiveFlare)
+		{
+			SCR_EntityHelper.DeleteEntityAndChildren(m_ActiveFlare);
+			m_ActiveFlare = null;
+		}
+
+		vector spawnPos = origin;
+		spawnPos[1] = spawnPos[1] + m_fFlareHeight;
+
+		EntitySpawnParams params = new EntitySpawnParams();
+		params.Transform[3] = spawnPos;
+
+		Resource res = Resource.Load(m_sFlarePrefab);
+		if (!res.IsValid())
+			return;
+
+		m_ActiveFlare = GetGame().SpawnEntityPrefab(res, GetGame().GetWorld(), params);
+
+		if (m_ActiveFlare)
+		{
+			m_fFlareLifeTimer = 0.0;
+			m_vWindDrift = Vector(Math.RandomFloat(-0.6, 0.6), 0, Math.RandomFloat(-0.6, 0.6));
+
+			if (m_bDebugMode)
+				Print(string.Format("[DXTR_Flare] SUCCESS: Flare spawned at %1 (Falling at %2 m/s)", spawnPos.ToString(), m_fFallSpeed.ToString()), LogLevel.NORMAL);
+
+			// Alert nearby friendly groups within search radius
+			AlertNearbyGroups(origin, m_fAlertRadius);
+		}
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void FindPerceptionInHierarchy(IEntity owner)
 	{
 		m_PerceptionComp = PerceptionComponent.Cast(owner.FindComponent(PerceptionComponent));
@@ -187,71 +284,11 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 		}
 	}
 
-	protected void SpawnFlare(vector origin)
-	{
-		if (m_sFlarePrefab.IsEmpty())
-		{
-			if (m_bDebugMode) Print("[DXTR_Flare] ERROR: m_sFlarePrefab is EMPTY!", LogLevel.ERROR);
-			return;
-		}
-
-		vector spawnPos = origin;
-		spawnPos[1] = spawnPos[1] + m_fFlareHeight;
-
-		EntitySpawnParams params = new EntitySpawnParams();
-		params.Transform[3] = spawnPos;
-
-		Resource res = Resource.Load(m_sFlarePrefab);
-		if (!res.IsValid())
-			return;
-
-		IEntity flareEnt = GetGame().SpawnEntityPrefab(res, GetGame().GetWorld(), params);
-
-		if (flareEnt)
-		{
-			if (m_bDebugMode)
-				Print(string.Format("[DXTR_Flare] SUCCESS: Flare spawned at %1", spawnPos.ToString()), LogLevel.NORMAL);
-
-			Physics phys = flareEnt.GetPhysics();
-			if (phys)
-			{
-				// Ensure physics body is active and dynamic in Reforger 1.9
-				phys.SetActive(true);
-				
-				// Set initial velocity vector (downward drift + horizontal wind drift)
-				vector flareVelocity = Vector(0.5, -2.5, 0.3); 
-				phys.SetVelocity(flareVelocity);
-				
-				// Force rigid body activation to prevent 1.9 dynamic body freezing
-				phys.ApplyImpulse(Vector(0, -0.1, 0));
-			}
-
-			// Schedule burnout deletion (20 seconds)
-			GetGame().GetCallqueue().CallLater(DeleteFlare, 20000, false, flareEnt);
-
-			// Alert nearby friendly groups within search radius
-			AlertNearbyGroups(origin, m_fAlertRadius);
-		}
-	}
-
-	//! Must be public for CallLater invocation
-	void DeleteFlare(IEntity flareEnt)
-	{
-		if (flareEnt)
-		{
-			if (m_bDebugMode)
-				Print("[DXTR_Flare] Flare burned out. Deleting entity.", LogLevel.NORMAL);
-
-			SCR_EntityHelper.DeleteEntityAndChildren(flareEnt);
-		}
-	}
-
+	//------------------------------------------------------------------------------------------------
 	protected void AlertNearbyGroups(vector flareOrigin, float searchRadius)
 	{
 		IEntity sentryOwner = GetOwner();
-		FactionAffiliationComponent sentryFactionComp;
-		
-		sentryFactionComp = FactionAffiliationComponent.Cast(sentryOwner.FindComponent(FactionAffiliationComponent));
+		FactionAffiliationComponent sentryFactionComp = FactionAffiliationComponent.Cast(sentryOwner.FindComponent(FactionAffiliationComponent));
 
 		if (!sentryFactionComp)
 		{
@@ -278,14 +315,16 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 
 		if (!sentryFactionComp)
 		{
-			if (m_bDebugMode) Print("[DXTR_Flare] QRF ERROR: Sentry faction component missing after deep search!", LogLevel.ERROR);
+			if (m_bDebugMode)
+				Print("[DXTR_Flare] QRF ERROR: Sentry faction component missing after deep search!", LogLevel.ERROR);
 			return;
 		}
 
 		Faction sentryFaction = sentryFactionComp.GetAffiliatedFaction();
 		if (!sentryFaction)
 		{
-			if (m_bDebugMode) Print("[DXTR_Flare] QRF ERROR: Affiliated faction is null!", LogLevel.ERROR);
+			if (m_bDebugMode)
+				Print("[DXTR_Flare] QRF ERROR: Affiliated faction is null!", LogLevel.ERROR);
 			return;
 		}
 
@@ -350,5 +389,16 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 					Print(string.Format("[DXTR_Flare] DISPATCH SUCCESS: Group %1 (%2m away) routed to flare!", group.GetName(), dist.ToString()), LogLevel.NORMAL);
 			}
 		}
+	}
+
+	//------------------------------------------------------------------------------------------------
+	override void OnDelete(IEntity owner)
+	{
+		if (m_ActiveFlare)
+		{
+			SCR_EntityHelper.DeleteEntityAndChildren(m_ActiveFlare);
+			m_ActiveFlare = null;
+		}
+		super.OnDelete(owner);
 	}
 }
