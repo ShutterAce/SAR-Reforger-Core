@@ -11,7 +11,7 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 	[Attribute("{4DF62982D8A52DB8}Prefabs/Weapons/Ammo/FlareEffect_30mm_RSP30_Red.et", UIWidgets.ResourceNamePicker, "Flare projectile/light prefab to spawn", "et")]
 	protected ResourceName m_sFlarePrefab;
 
-	[Attribute("50", UIWidgets.EditBox, "Height (meters) above sentry origin to spawn the flare")]
+	[Attribute("60", UIWidgets.EditBox, "Height (meters) above sentry origin to spawn the flare")]
 	protected float m_fFlareHeight;
 
 	[Attribute("2.2", UIWidgets.EditBox, "Downward fall speed (meters per second)")]
@@ -29,7 +29,7 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 	[Attribute("0.5", UIWidgets.EditBox, "Scan interval in seconds (default 0.5s for performance)")]
 	protected float m_fScanInterval;
 
-	[Attribute("true", UIWidgets.CheckBox, "Enable verbose script console debug logging")]
+	[Attribute("false", UIWidgets.CheckBox, "Enable verbose script console debug logging")]
 	protected bool m_bDebugMode;
 
 	protected bool m_bHasFiredFlare = false;

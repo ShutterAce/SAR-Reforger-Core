@@ -8,7 +8,7 @@ modded class SCR_ScenarioFrameworkLayerBase
 	{
 		if (s_bEnableSFDebug)
 		{
-			Print(string.Format("DXTR_SF_DEBUG: FinishInit starting on Layer: '%1'", GetName()), s_eSFLogLevel);
+			Print(string.Format("[DXTR_SF_DEBUG]: FinishInit starting on Layer: '%1'", GetName()), s_eSFLogLevel);
 		}
 		
 		super.FinishInit();
@@ -18,7 +18,7 @@ modded class SCR_ScenarioFrameworkLayerBase
 	{
 		if (s_bEnableSFDebug && child)
 		{
-			Print(string.Format("DXTR_SF_DEBUG: InitChild called for child layer: '%1' under parent: '%2'", child.GetName(), GetName()), s_eSFLogLevel);
+			Print(string.Format("[DXTR_SF_DEBUG]: InitChild called for child layer: '%1' under parent: '%2'", child.GetName(), GetName()), s_eSFLogLevel);
 		}
 
 		super.InitChild(child);
