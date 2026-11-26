@@ -38,36 +38,36 @@ class DXTR_DressCodeCheckComponent : SCR_BaseGameModeComponent
 		// Run logic on server/host only
 		if (Replication.IsServer())
 		{
-			Print("[DXTR Dress Code] *** Component Initialized on Server! ***", LogLevel.WARNING);
-			Print(string.Format("[DXTR Dress Code Config] Require Pants: %1 | Require Shirt: %2 | Grace: %3s | Interval: %4s", m_bRequirePants, m_bRequireShirt, m_iGracePeriodSeconds, m_iCheckIntervalSeconds), LogLevel.NORMAL);
+			Print("[DXTR_Dress_Code] *** Component Initialized on Server! ***", LogLevel.WARNING);
+			Print(string.Format("[DXTR_Dress_Code_Config] Require Pants: %1 | Require Shirt: %2 | Grace: %3s | Interval: %4s", m_bRequirePants, m_bRequireShirt, m_iGracePeriodSeconds, m_iCheckIntervalSeconds), LogLevel.NORMAL);
 
 			SCR_BaseGameMode gameMode = SCR_BaseGameMode.Cast(GetGame().GetGameMode());
 			if (gameMode)
 			{
 				gameMode.GetOnPlayerSpawned().Insert(OnPlayerSpawned);
-				Print("[DXTR Dress Code] Successfully inserted OnPlayerSpawned callback listener.", LogLevel.NORMAL);
+				Print("[DXTR_Dress_Code] Successfully inserted OnPlayerSpawned callback listener.", LogLevel.NORMAL);
 			}
 			else
 			{
-				Print("[DXTR Dress Code ERROR] Could not cast GetGameMode() to SCR_BaseGameMode!", LogLevel.ERROR);
+				Print("[DXTR_Dress_Code ERROR] Could not cast GetGameMode() to SCR_BaseGameMode!", LogLevel.ERROR);
 			}
 
 			// Start periodic monitoring loop
 			GetGame().GetCallqueue().CallLater(MonitorPlayersDressCode, m_iCheckIntervalSeconds * 1000, true);
-			Print(string.Format("[DXTR Dress Code] CallQueue timer scheduled every %1 seconds.", m_iCheckIntervalSeconds), LogLevel.NORMAL);
+			Print(string.Format("[DXTR_Dress_Code] CallQueue timer scheduled every %1 seconds.", m_iCheckIntervalSeconds), LogLevel.NORMAL);
 		}
 	}
 
 	protected void OnPlayerSpawned(int playerId, IEntity controlledEntity)
 	{
-		Print(string.Format("[DXTR Dress Code] EVENT: PlayerID %1 spawned in world. Initializing grace timer to %2s.", playerId, m_iGracePeriodSeconds), LogLevel.WARNING);
+		Print(string.Format("[DXTR_Dress_Code] EVENT: PlayerID %1 spawned in world. Initializing grace timer to %2s.", playerId, m_iGracePeriodSeconds), LogLevel.WARNING);
 		m_mPlayerTimerMap.Set(playerId, m_iGracePeriodSeconds);
 	}
 
 	override void OnPlayerDisconnected(int playerId, KickCauseCode cause, int timeout)
 	{
 		super.OnPlayerDisconnected(playerId, cause, timeout);
-		Print(string.Format("[DXTR Dress Code] EVENT: PlayerID %1 disconnected. Removing from timer map.", playerId), LogLevel.NORMAL);
+		Print(string.Format("[DXTR_Dress_Code] EVENT: PlayerID %1 disconnected. Removing from timer map.", playerId), LogLevel.NORMAL);
 		m_mPlayerTimerMap.Remove(playerId);
 	}
 
@@ -76,7 +76,7 @@ class DXTR_DressCodeCheckComponent : SCR_BaseGameModeComponent
 		PlayerManager playerMgr = GetGame().GetPlayerManager();
 		if (!playerMgr)
 		{
-			Print("[DXTR Dress Code ERROR] PlayerManager instance is NULL!", LogLevel.ERROR);
+			Print("[DXTR_Dress_Code_ERROR] PlayerManager instance is NULL!", LogLevel.ERROR);
 			return;
 		}
 
@@ -89,14 +89,14 @@ class DXTR_DressCodeCheckComponent : SCR_BaseGameModeComponent
 			return;
 		}
 
-		Print(string.Format("[DXTR Dress Code TICK] Evaluating %1 connected player(s)...", playerIds.Count()), LogLevel.VERBOSE);
+		Print(string.Format("[DXTR_Dress_Code_TICK] Evaluating %1 connected player(s)...", playerIds.Count()), LogLevel.VERBOSE);
 
 		foreach (int playerId : playerIds)
 		{
 			IEntity playerEntity = playerMgr.GetPlayerControlledEntity(playerId);
 			if (!playerEntity)
 			{
-				Print(string.Format("[DXTR Dress Code TICK] PlayerID %1 has NO controlled entity (in lobby / deploy menu). Skipping.", playerId), LogLevel.VERBOSE);
+				Print(string.Format("[DXTR_Dress_Code_TICK] PlayerID %1 has NO controlled entity (in lobby / deploy menu). Skipping.", playerId), LogLevel.VERBOSE);
 				continue;
 			}
 
@@ -104,7 +104,7 @@ class DXTR_DressCodeCheckComponent : SCR_BaseGameModeComponent
 			SCR_CharacterDamageManagerComponent damageMgr = SCR_CharacterDamageManagerComponent.Cast(playerEntity.FindComponent(SCR_CharacterDamageManagerComponent));
 			if (damageMgr && damageMgr.GetState() == EDamageState.DESTROYED)
 			{
-				Print(string.Format("[DXTR Dress Code TICK] PlayerID %1 entity is DESTROYED/DEAD. Cleaning up timer entry.", playerId), LogLevel.VERBOSE);
+				Print(string.Format("[DXTR_Dress_Code_TICK] PlayerID %1 entity is DESTROYED/DEAD. Cleaning up timer entry.", playerId), LogLevel.VERBOSE);
 				m_mPlayerTimerMap.Remove(playerId);
 				continue;
 			}
@@ -113,7 +113,7 @@ class DXTR_DressCodeCheckComponent : SCR_BaseGameModeComponent
 
 			if (meetsRequirements)
 			{
-				Print(string.Format("[DXTR Dress Code TICK] PlayerID %1 meets dress code requirements. Timer reset to %2s.", playerId, m_iGracePeriodSeconds), LogLevel.VERBOSE);
+				Print(string.Format("[DXTR_Dress_Code_TICK] PlayerID %1 meets dress code requirements. Timer reset to %2s.", playerId, m_iGracePeriodSeconds), LogLevel.VERBOSE);
 				m_mPlayerTimerMap.Set(playerId, m_iGracePeriodSeconds);
 			}
 			else
@@ -126,7 +126,7 @@ class DXTR_DressCodeCheckComponent : SCR_BaseGameModeComponent
 
 				m_mPlayerTimerMap.Set(playerId, remainingSeconds);
 
-				Print(string.Format("[DXTR Dress Code WARNING] PlayerID %1 UNIFORM VIOLATION DETECTED! Time remaining: %2s", playerId, remainingSeconds), LogLevel.WARNING);
+				Print(string.Format("[DXTR_Dress_Code_WARNING] PlayerID %1 UNIFORM VIOLATION DETECTED! Time remaining: %2s", playerId, remainingSeconds), LogLevel.WARNING);
 
 				if (remainingSeconds <= 0)
 				{
@@ -173,7 +173,7 @@ class DXTR_DressCodeCheckComponent : SCR_BaseGameModeComponent
 		SCR_EquipedLoadoutStorageComponent loadoutStorage = SCR_EquipedLoadoutStorageComponent.Cast(character.FindComponent(SCR_EquipedLoadoutStorageComponent));
 		if (!loadoutStorage)
 		{
-			Print("[DXTR Dress Code ERROR] Character missing SCR_EquipedLoadoutStorageComponent!", LogLevel.ERROR);
+			Print("[DXTR_Dress_Code_ERROR] Character missing SCR_EquipedLoadoutStorageComponent!", LogLevel.ERROR);
 			return true;
 		}
 
@@ -189,7 +189,7 @@ class DXTR_DressCodeCheckComponent : SCR_BaseGameModeComponent
 		if (jacket)
 			hasShirt = true;
 
-		Print(string.Format("[DXTR Dress Code EVAL] Required Pants: %1 (Has: %2) | Required Shirt: %3 (Has: %4)", m_bRequirePants, hasPants, m_bRequireShirt, hasShirt), LogLevel.VERBOSE);
+		Print(string.Format("[DXTR_Dress_Code_EVAL] Required Pants: %1 (Has: %2) | Required Shirt: %3 (Has: %4)", m_bRequirePants, hasPants, m_bRequireShirt, hasShirt), LogLevel.VERBOSE);
 
 		if (m_bRequirePants && !hasPants)
 			return false;
@@ -212,7 +212,7 @@ class DXTR_DressCodeCheckComponent : SCR_BaseGameModeComponent
 				if (damageMgr && damageMgr.GetState() != EDamageState.DESTROYED)
 				{
 					damageMgr.Kill(Instigator.CreateInstigator(null));
-					Print(string.Format("[DXTR Dress Code PENALTY] Force-killed PlayerID %1 for uniform violation.", playerId), LogLevel.WARNING);
+					Print(string.Format("[DXTR_Dress_Code_PENALTY] Force-killed PlayerID %1 for uniform violation.", playerId), LogLevel.WARNING);
 				}
 			}
 		}
@@ -222,7 +222,7 @@ class DXTR_DressCodeCheckComponent : SCR_BaseGameModeComponent
 			if (playerMgr)
 			{
 				playerMgr.KickPlayer(playerId, 0, 0);
-				Print(string.Format("[DXTR Dress Code PENALTY] Kicked PlayerID %1 for uniform violation.", playerId), LogLevel.WARNING);
+				Print(string.Format("[DXTR_Dress_Code_PENALTY] Kicked PlayerID %1 for uniform violation.", playerId), LogLevel.WARNING);
 			}
 		}
 	}

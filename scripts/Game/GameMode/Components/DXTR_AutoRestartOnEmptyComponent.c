@@ -38,7 +38,7 @@ class DXTR_AutoRestartOnEmptyComponent : ScriptComponent
 			GetGame().GetCallqueue().Remove(TriggerScenarioReset);
 			GetGame().GetCallqueue().CallLater(TriggerScenarioReset, m_fRestartDelay * 1000, false);
 			
-			Print(string.Format("[DXTR Core] Server empty. Grace period started (%1s before scenario reset).", m_fRestartDelay), LogLevel.WARNING);
+			Print(string.Format("[DXTR_Core] Server empty. Grace period started (%1s before scenario reset).", m_fRestartDelay), LogLevel.WARNING);
 		}
 	}
 
@@ -51,7 +51,7 @@ class DXTR_AutoRestartOnEmptyComponent : ScriptComponent
 			GetGame().GetCallqueue().Remove(TriggerScenarioReset);
 			
 			int remainingSeconds = Math.Round(remainingMs / 1000.0);
-			Print(string.Format("[DXTR Core] Player %1 reconnected with %2s left. Reset canceled.", playerId, remainingSeconds), LogLevel.NORMAL);
+			Print(string.Format("[DXTR_Core] Player %1 reconnected with %2s left. Reset canceled.", playerId, remainingSeconds), LogLevel.NORMAL);
 
 			// Send RPC to newly joined client
 			Rpc(RpcDo_QueueStartupNotice, playerId);
@@ -102,11 +102,11 @@ class DXTR_AutoRestartOnEmptyComponent : ScriptComponent
 
 		if (!playerIds.IsEmpty())
 		{
-			Print("[DXTR Core] Player present at countdown expiration. Aborting reset.", LogLevel.NORMAL);
+			Print("[DXTR_Core] Player present at countdown expiration. Aborting reset.", LogLevel.NORMAL);
 			return;
 		}
 
-		Print("[DXTR Core] Grace period expired without reconnect. Executing scenario reset...", LogLevel.WARNING);
+		Print("[DXTR_Core] Grace period expired without reconnect. Executing scenario reset...", LogLevel.WARNING);
 
 		SCR_BaseGameMode gameMode = SCR_BaseGameMode.Cast(GetGame().GetGameMode());
 		if (gameMode)

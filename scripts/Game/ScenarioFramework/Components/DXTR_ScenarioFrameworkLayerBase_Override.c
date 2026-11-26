@@ -1,7 +1,7 @@
 modded class SCR_ScenarioFrameworkLayerBase
 {
 	// Change to false before release
-	static bool s_bEnableSFDebug = true; 
+	static bool s_bEnableSFDebug = false; 
 	static LogLevel s_eSFLogLevel = LogLevel.NORMAL;
 
 	override void FinishInit()

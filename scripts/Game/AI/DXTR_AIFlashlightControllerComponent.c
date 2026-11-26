@@ -32,7 +32,7 @@ class DXTR_AIFlashlightControllerComponent : ScriptComponent
 		SetEventMask(owner, EntityEvent.FRAME);
 
 		if (m_bDebugMode)
-			Print(string.Format("[DXTR Flashlight] Controller Initialized on %1. Factions: %2", owner.GetName(), m_sTargetFactions), LogLevel.NORMAL);
+			Print(string.Format("[DXTR_Flashlight] Controller Initialized on %1. Factions: %2", owner.GetName(), m_sTargetFactions), LogLevel.NORMAL);
 	}
 
 	override void EOnFrame(IEntity owner, float timeSlice)
@@ -58,7 +58,7 @@ class DXTR_AIFlashlightControllerComponent : ScriptComponent
 	protected void ExecuteFlashlightSuppression()
 	{
 		if (m_bDebugMode)
-			Print(string.Format("[DXTR Flashlight] Running suppression pass at t=%1s...", m_fTimer.ToString()), LogLevel.NORMAL);
+			Print(string.Format("[DXTR_Flashlight] Running suppression pass at t=%1s...", m_fTimer.ToString()), LogLevel.NORMAL);
 
 		foreach (string factionKey : m_aParsedFactions)
 		{
@@ -100,14 +100,14 @@ class DXTR_AIFlashlightControllerComponent : ScriptComponent
 					// Physically delete the flashlight item from AI inventory
 					invMgr.TryDeleteItem(item);
 					if (bDebug)
-						Print(string.Format("[DXTR Flashlight] Stripped flashlight item from unit: %1", charEnt.GetName()), LogLevel.NORMAL);
+						Print(string.Format("[DXTR_Flashlight] Stripped flashlight item from unit: %1", charEnt.GetName()), LogLevel.NORMAL);
 				}
 				else
 				{
 					// Turn off the gadget mode
 					gadget.ToggleFocused(false);
 					if (bDebug)
-						Print(string.Format("[DXTR Flashlight] Toggled off flashlight mode on unit: %1", charEnt.GetName()), LogLevel.NORMAL);
+						Print(string.Format("[DXTR_Flashlight] Toggled off flashlight mode on unit: %1", charEnt.GetName()), LogLevel.NORMAL);
 				}
 			}
 		}
@@ -119,7 +119,7 @@ class DXTR_AIFlashlightControllerComponent : ScriptComponent
 		AIWorld aiWorld = GetGame().GetAIWorld();
 		if (!aiWorld)
 		{
-			Print("[DXTR Flashlight] ERROR: AIWorld not found!", LogLevel.ERROR);
+			Print("[DXTR_Flashlight] ERROR: AIWorld not found!", LogLevel.ERROR);
 			return;
 		}
 
@@ -148,6 +148,6 @@ class DXTR_AIFlashlightControllerComponent : ScriptComponent
 			}
 		}
 
-		Print(string.Format("[DXTR Flashlight] Faction '%1' pass completed. Processed %2 AI agents.", factionKey, processedCount), LogLevel.NORMAL);
+		Print(string.Format("[DXTR_Flashlight] Faction '%1' pass completed. Processed %2 AI agents.", factionKey, processedCount), LogLevel.NORMAL);
 	}
 }

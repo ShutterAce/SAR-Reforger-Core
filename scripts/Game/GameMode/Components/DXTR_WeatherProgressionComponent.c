@@ -100,7 +100,7 @@ class DXTR_WeatherProgressionComponent : SCR_BaseGameModeComponent
 		{
 			weatherMgr.ForceWeatherTo(false, targetState, blendDuration);
 			m_sCurrentActiveState = targetState;
-			Print(string.Format("[DXTR Weather] Hour %1:00 - Transitioning to '%2' over %3s.", currentHour, targetState, blendDuration), LogLevel.NORMAL);
+			Print(string.Format("[DXTR_Weather] Hour %1:00 - Transitioning to '%2' over %3s.", currentHour, targetState, blendDuration), LogLevel.NORMAL);
 		}
 	}
 }
