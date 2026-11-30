@@ -3,6 +3,8 @@ class DXTR_ScenarioRespawnerComponentClass : ScriptComponentClass
 {
 }
 
+	// Based on Nodely_AreaRespawnerComponent by "-The-Last-Knight-" at https://discord.gg/vHHBgyXbFk, but rewritten to support both AI and non-AI slots, and to work on Areas, Layers, or individual Slots. Also adds options for ignoring Task layers and restoring destroyed non-AI objects/vehicles.
+
 class DXTR_ScenarioRespawnerComponent : ScriptComponent
 {
 	[Attribute("1", UIWidgets.CheckBox, desc: "Start monitoring when the mission starts", category: "Respawner")]
