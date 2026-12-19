@@ -12,10 +12,16 @@ modded class SCR_PlayerController : PlayerController
 	protected bool m_bHasSpawnedOnce = false;
 	protected Widget m_wScenarioInfoWidget = null;
 
+	//------------------------------------------------------------------------------------------------
 	override void OnControlledEntityChanged(IEntity from, IEntity to)
 	{
 		super.OnControlledEntityChanged(from, to);
-		
+
+		// 0. The server holds a controller instance for EVERY player. On a listen server / Workbench host
+		// this would otherwise show the intro on the host's screen for each remote player's spawn.
+		if (this != GetGame().GetPlayerController())
+			return;
+
 		// 1. Guard against null entities or if it already ran
 		if (!to || m_bHasSpawnedOnce || m_sIntroLayoutPath.IsEmpty())
 			return;
@@ -27,19 +33,20 @@ modded class SCR_PlayerController : PlayerController
 
 		// Mark as executed for initial mission spawn
 		m_bHasSpawnedOnce = true;
-		
+
 		CreateScenarioInfoWidget();
-		
+
 		if (m_wScenarioInfoWidget)
 		{
 			int fadeStartMs = m_iHoldDurationMs;
-			int totalDismissMs = m_iHoldDurationMs + (m_fFadeDurationSec * 1000);
-			
+			int totalDismissMs = m_iHoldDurationMs + (int)(m_fFadeDurationSec * 1000);
+
 			GetGame().GetCallqueue().CallLater(StartFadeOut, fadeStartMs, false);
 			GetGame().GetCallqueue().CallLater(DismissScenarioInfoWidget, totalDismissMs, false);
 		}
 	}
 
+	//------------------------------------------------------------------------------------------------
 	protected void CreateScenarioInfoWidget()
 	{
 		if (!m_wScenarioInfoWidget && !m_sIntroLayoutPath.IsEmpty())
@@ -57,16 +64,20 @@ modded class SCR_PlayerController : PlayerController
 		}
 	}
 
+	//------------------------------------------------------------------------------------------------
 	protected void StartFadeOut()
 	{
 		if (m_wScenarioInfoWidget)
-		{
 			AnimateWidget.Opacity(m_wScenarioInfoWidget, 0.0, m_fFadeDurationSec);
-		}
 	}
 
+	//------------------------------------------------------------------------------------------------
 	protected void DismissScenarioInfoWidget()
 	{
+		// Clear any still-pending timers (harmless if already fired)
+		GetGame().GetCallqueue().Remove(StartFadeOut);
+		GetGame().GetCallqueue().Remove(DismissScenarioInfoWidget);
+
 		if (m_wScenarioInfoWidget)
 		{
 			AnimateWidget.StopAllAnimations(m_wScenarioInfoWidget);
@@ -75,8 +86,29 @@ modded class SCR_PlayerController : PlayerController
 		}
 	}
 
+	//------------------------------------------------------------------------------------------------
 	bool IsInitialInfil()
 	{
 		return !m_bHasSpawnedOnce;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	// DXTR: targeted hint delivery (used by DXTR_DressCodeCheckComponent). Call from the server.
+	void DXTR_ShowHint(string message, string title, float duration)
+	{
+		// The host's own controller is local, so call it directly; remote players get an owner-only RPC
+		if (this == GetGame().GetPlayerController())
+			RpcDo_DXTR_ShowHint(message, title, duration);
+		else
+			Rpc(RpcDo_DXTR_ShowHint, message, title, duration);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
+	protected void RpcDo_DXTR_ShowHint(string message, string title, float duration)
+	{
+		SCR_HintManagerComponent hintMgr = SCR_HintManagerComponent.GetInstance();
+		if (hintMgr)
+			hintMgr.ShowCustomHint(message, title, duration, false, EFieldManualEntryId.NONE, true);
 	}
 }

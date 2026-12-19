@@ -1,11 +1,22 @@
-[ComponentEditorProps(category: "DXTR/AI", description: "Fires an illumination flare overhead and dispatches nearby friendly groups when AI spots specified enemy factions.")]
+[ComponentEditorProps(category: "DXTR/AI", description: "Fires an illumination flare overhead, dispatches nearby friendly groups, and reports launches to DXTR_CampaignProgressComponent.")]
 class DXTR_SentryFlareLogicComponentClass : ScriptComponentClass
 {
 }
 
 class DXTR_SentryFlareLogicComponent : ScriptComponent
 {
-	[Attribute("USSR,US", UIWidgets.EditBox, "Comma-separated Faction Keys that trigger the flare (e.g., USSR,US,FIA)")]
+	// Static event fired whenever any sentry launches a flare (Core stays mission-agnostic)
+	protected static ref ScriptInvoker m_OnFlareLaunched;
+
+	static ScriptInvoker GetOnFlareLaunched()
+	{
+		if (!m_OnFlareLaunched)
+			m_OnFlareLaunched = new ScriptInvoker();
+		return m_OnFlareLaunched;
+	}
+
+	// -----------------------
+	[Attribute("USSR,US,FIA", UIWidgets.EditBox, "Comma-separated Faction Keys that trigger the flare (e.g., USSR,US,FIA)")]
 	protected string m_sTargetFactions;
 
 	[Attribute("{4DF62982D8A52DB8}Prefabs/Weapons/Ammo/FlareEffect_30mm_RSP30_Red.et", UIWidgets.ResourceNamePicker, "Flare projectile/light prefab to spawn", "et")]
@@ -174,7 +185,6 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 
 		m_fFlareLifeTimer += timeSlice;
 
-		// Check burnout duration or ground impact
 		vector currentPos = m_ActiveFlare.GetOrigin();
 		float groundY = GetGame().GetWorld().GetSurfaceY(currentPos[0], currentPos[2]);
 
@@ -188,7 +198,6 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 			return;
 		}
 
-		// Move flare smoothly downward + apply wind drift
 		vector nextPos = currentPos;
 		nextPos[0] = nextPos[0] + (m_vWindDrift[0] * timeSlice);
 		nextPos[1] = nextPos[1] - (m_fFallSpeed * timeSlice);
@@ -207,7 +216,6 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 			return;
 		}
 
-		// Clean up any existing flare owned by this sentry before spawning a new one
 		if (m_ActiveFlare)
 		{
 			SCR_EntityHelper.DeleteEntityAndChildren(m_ActiveFlare);
@@ -234,8 +242,12 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 			if (m_bDebugMode)
 				Print(string.Format("[DXTR_Flare] SUCCESS: Flare spawned at %1 (Falling at %2 m/s)", spawnPos.ToString(), m_fFallSpeed.ToString()), LogLevel.NORMAL);
 
-			// Alert nearby friendly groups within search radius
+		// Alert nearby friendly groups within search radius
 			AlertNearbyGroups(origin, m_fAlertRadius);
+
+		// Broadcast flare launch so dependent mods (e.g., Rattler) can react without coupling Core
+			if (m_OnFlareLaunched)
+				m_OnFlareLaunched.Invoke(1);
 		}
 	}
 
