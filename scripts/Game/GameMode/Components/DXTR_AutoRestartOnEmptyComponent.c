@@ -9,6 +9,9 @@ class DXTR_AutoRestartOnEmptyComponent : ScriptComponent
 	[Attribute("180", UIWidgets.EditBox, "Grace period in seconds before resetting the scenario after the last player disconnects.")]
 	protected float m_fRestartDelay;
 
+	// Delay before the welcome-back hint is sent, so the client UI exists when it arrives
+	protected const int HINT_DELAY_MS = 3000;
+
 	override void OnPostInit(IEntity owner)
 	{
 		super.OnPostInit(owner);
@@ -49,50 +52,27 @@ class DXTR_AutoRestartOnEmptyComponent : ScriptComponent
 		if (remainingMs > 0)
 		{
 			GetGame().GetCallqueue().Remove(TriggerScenarioReset);
-			
+
 			int remainingSeconds = Math.Round(remainingMs / 1000.0);
 			Print(string.Format("[DXTR_Core] Player %1 reconnected with %2s left. Reset canceled.", playerId, remainingSeconds), LogLevel.NORMAL);
 
-			// Send RPC to newly joined client
-			Rpc(RpcDo_QueueStartupNotice, playerId);
+			// Give the client time to finish loading its UI, then deliver the hint from the server
+			GetGame().GetCallqueue().CallLater(SendRestoredHint, HINT_DELAY_MS, false, playerId, 0);
 		}
 	}
 
-	[RplRpc(RplChannel.Reliable, RplRcver.Broadcast)]
-	protected void RpcDo_QueueStartupNotice(int targetPlayerId)
+	// Targeted hint through the modded SCR_PlayerController. Retries briefly if the controller is not ready yet.
+	protected void SendRestoredHint(int playerId, int attempt)
 	{
-		PlayerController localPC = GetGame().GetPlayerController();
-		if (!localPC || localPC.GetPlayerId() != targetPlayerId)
-			return;
-
-		// Repeatedly check until local UI managers exist, max 10 retries (5 seconds)
-		GetGame().GetCallqueue().CallLater(TryShowNotice, 500, false, 0);
-	}
-
-	protected void TryShowNotice(int retryCount)
-	{
-		SCR_HintManagerComponent hintManager = SCR_HintManagerComponent.GetInstance();
-		SCR_ChatComponent chat = SCR_ChatComponent.Cast(GetGame().GetPlayerController().FindComponent(SCR_ChatComponent));
-
-		// If UI components are ready, show notification
-		if (hintManager || chat)
+		SCR_PlayerController pc = SCR_PlayerController.Cast(GetGame().GetPlayerManager().GetPlayerController(playerId));
+		if (!pc)
 		{
-			string msg = "Welcome back! Session progress preserved — auto-reset timer canceled.";
-			
-			if (chat)
-				chat.ShowMessage(msg);
-
-			if (hintManager)
-				hintManager.ShowCustomHint(msg, "SESSION RESTORED", 10.0);
-
+			if (attempt < 10)
+				GetGame().GetCallqueue().CallLater(SendRestoredHint, 500, false, playerId, attempt + 1);
 			return;
 		}
 
-		// If UI is not ready yet and retry limit isn't reached, try again in 500ms
-		if (retryCount < 10)
-		{
-			GetGame().GetCallqueue().CallLater(TryShowNotice, 500, false, retryCount + 1);
-		}
+		pc.DXTR_ShowHint("Welcome back! Session progress preserved — auto-reset timer canceled.", "SESSION RESTORED", 10.0);
 	}
 
 	protected void TriggerScenarioReset()
