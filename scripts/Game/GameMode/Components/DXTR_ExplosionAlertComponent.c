@@ -11,6 +11,9 @@ class DXTR_ExplosionAlertComponent : SCR_BaseGameModeComponent
 	[Attribute("true", UIWidgets.CheckBox, "Only alert groups belonging to the destroyed vehicle's faction (if false, any nearby AI investigates)")]
 	protected bool m_bMatchVehicleFaction;
 
+	[Attribute("{B3E7B8DC2BAB8ACC}Prefabs/AI/Waypoints/AIWaypoint_SearchAndDestroy.et", UIWidgets.ResourceNamePicker, "Search and Destroy waypoint prefab given to alerted groups", "et")]
+	protected ResourceName m_sSearchWaypointPrefab;
+
 	[Attribute("true", UIWidgets.CheckBox, "Enable console debug logging")]
 	protected bool m_bDebugMode;
 
@@ -71,6 +74,13 @@ class DXTR_ExplosionAlertComponent : SCR_BaseGameModeComponent
 		vector targetPos = origin;
 		targetPos[1] = GetGame().GetWorld().GetSurfaceY(targetPos[0], targetPos[2]);
 
+		Resource res = Resource.Load(m_sSearchWaypointPrefab);
+		if (!res.IsValid())
+		{
+			Print("[DXTR_ExplosionAlert] ERROR: Search and Destroy waypoint prefab is invalid. No groups alerted.", LogLevel.ERROR);
+			return;
+		}
+
 		array<AIAgent> outAgents = {};
 		aiWorld.GetAIAgents(outAgents);
 
@@ -107,10 +117,6 @@ class DXTR_ExplosionAlertComponent : SCR_BaseGameModeComponent
 
 			EntitySpawnParams params = new EntitySpawnParams();
 			params.Transform[3] = targetPos;
-
-			Resource res = Resource.Load("{B3E7B8DC2BAB8ACC}Prefabs/AI/Waypoints/AIWaypoint_SearchAndDestroy.et");
-			if (!res.IsValid())
-				continue;
 
 			AIWaypoint wp = AIWaypoint.Cast(GetGame().SpawnEntityPrefab(res, GetGame().GetWorld(), params));
 			if (wp)
