@@ -9,8 +9,12 @@ modded class SCR_PlayerController : PlayerController
 	[Attribute("1.5", UIWidgets.EditBox, "Duration (in seconds) of the linear fade-out animation.", "s")]
 	protected float m_fFadeDurationSec;
 
+	[Attribute("false", UIWidgets.CheckBox, "Also show the cover screen when the player respawns (a new character after the previous one died)")]
+	protected bool m_bShowOnRespawn;
+
 	protected bool m_bHasSpawnedOnce = false;
 	protected Widget m_wScenarioInfoWidget = null;
+	protected float m_fActiveFadeSec = 0;
 
 	//------------------------------------------------------------------------------------------------
 	override void OnControlledEntityChanged(IEntity from, IEntity to)
@@ -18,12 +22,12 @@ modded class SCR_PlayerController : PlayerController
 		super.OnControlledEntityChanged(from, to);
 
 		// 0. The server holds a controller instance for EVERY player. On a listen server / Workbench host
-		// this would otherwise show the intro on the host's screen for each remote player's spawn.
+		// this would otherwise show the cover on the host's screen for each remote player's spawn.
 		if (this != GetGame().GetPlayerController())
 			return;
 
-		// 1. Guard against null entities or if it already ran
-		if (!to || m_bHasSpawnedOnce || m_sIntroLayoutPath.IsEmpty())
+		// 1. Nothing to show without a new entity or a layout
+		if (!to || m_sIntroLayoutPath.IsEmpty())
 			return;
 
 		// 2. Prevent triggering if player is currently in Game Master / Editor
@@ -31,30 +35,93 @@ modded class SCR_PlayerController : PlayerController
 		if (editorManager && editorManager.IsOpened())
 			return;
 
-		// Mark as executed for initial mission spawn
-		m_bHasSpawnedOnce = true;
-
-		CreateScenarioInfoWidget();
-
-		if (m_wScenarioInfoWidget)
+		// Initial mission spawn
+		if (!m_bHasSpawnedOnce)
 		{
-			int fadeStartMs = m_iHoldDurationMs;
-			int totalDismissMs = m_iHoldDurationMs + (int)(m_fFadeDurationSec * 1000);
-
-			GetGame().GetCallqueue().CallLater(StartFadeOut, fadeStartMs, false);
-			GetGame().GetCallqueue().CallLater(DismissScenarioInfoWidget, totalDismissMs, false);
+			m_bHasSpawnedOnce = true;
+			DXTR_ShowCoverLocal();
+			return;
 		}
+
+		// Respawn: only when the previous character is gone or no longer alive,
+		// so leaving the editor or similar control swaps do not trigger it
+		if (m_bShowOnRespawn && IsPreviousCharacterGone(from))
+			DXTR_ShowCoverLocal();
 	}
 
 	//------------------------------------------------------------------------------------------------
-	protected void CreateScenarioInfoWidget()
+	protected bool IsPreviousCharacterGone(IEntity from)
 	{
-		if (!m_wScenarioInfoWidget && !m_sIntroLayoutPath.IsEmpty())
+		if (!from)
+			return true;
+
+		ChimeraCharacter character = ChimeraCharacter.Cast(from);
+		if (!character)
+			return false;
+
+		CharacterControllerComponent controller = character.GetCharacterController();
+		return (!controller || controller.GetLifeState() != ECharacterLifeState.ALIVE);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	// Show the cover screen on any player's screen. Callable from the server (for a remote player)
+	// or locally. holdMs / fadeSec of -1 use the attribute defaults. An empty layout uses the default layout.
+	void DXTR_ShowCoverScreen(int holdMs = -1, float fadeSec = -1, string layout = "")
+	{
+		// The host's own controller is local, so call it directly; remote players get an owner-only RPC
+		if (this == GetGame().GetPlayerController())
+			DXTR_ShowCoverLocal(holdMs, fadeSec, layout);
+		else
+			Rpc(RpcDo_DXTR_ShowCoverScreen, holdMs, fadeSec, layout);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
+	protected void RpcDo_DXTR_ShowCoverScreen(int holdMs, float fadeSec, string layout)
+	{
+		DXTR_ShowCoverLocal(holdMs, fadeSec, layout);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	// Shows the cover on THIS machine, holds it, fades it, and removes it.
+	// Calling it while a cover is showing restarts it cleanly.
+	protected void DXTR_ShowCoverLocal(int holdMs = -1, float fadeSec = -1, string layout = "")
+	{
+		if (holdMs < 0)
+			holdMs = m_iHoldDurationMs;
+		if (fadeSec < 0)
+			fadeSec = m_fFadeDurationSec;
+
+		ResourceName layoutPath = m_sIntroLayoutPath;
+		if (!layout.IsEmpty())
+			layoutPath = layout;
+
+		if (layoutPath.IsEmpty())
+			return;
+
+		// Clear any cover that is still showing, together with its pending timers
+		DismissScenarioInfoWidget();
+
+		CreateScenarioInfoWidget(layoutPath);
+		if (!m_wScenarioInfoWidget)
+			return;
+
+		m_fActiveFadeSec = fadeSec;
+		int totalDismissMs = holdMs + (int)(fadeSec * 1000);
+
+		GetGame().GetCallqueue().CallLater(StartFadeOut, holdMs, false);
+		GetGame().GetCallqueue().CallLater(DismissScenarioInfoWidget, totalDismissMs, false);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	protected void CreateScenarioInfoWidget(ResourceName layoutPath)
+	{
+		if (!m_wScenarioInfoWidget && !layoutPath.IsEmpty())
 		{
 			WorkspaceWidget workspace = GetGame().GetWorkspace();
 			if (workspace)
 			{
-				m_wScenarioInfoWidget = workspace.CreateWidgets(m_sIntroLayoutPath);
+				m_wScenarioInfoWidget = workspace.CreateWidgets(layoutPath);
 				if (m_wScenarioInfoWidget)
 				{
 					m_wScenarioInfoWidget.SetZOrder(0);
@@ -68,7 +135,7 @@ modded class SCR_PlayerController : PlayerController
 	protected void StartFadeOut()
 	{
 		if (m_wScenarioInfoWidget)
-			AnimateWidget.Opacity(m_wScenarioInfoWidget, 0.0, m_fFadeDurationSec);
+			AnimateWidget.Opacity(m_wScenarioInfoWidget, 0.0, m_fActiveFadeSec);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -107,8 +174,21 @@ modded class SCR_PlayerController : PlayerController
 	[RplRpc(RplChannel.Reliable, RplRcver.Owner)]
 	protected void RpcDo_DXTR_ShowHint(string message, string title, float duration)
 	{
+		DXTR_TryShowHint(message, title, duration, 0);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	// The hint manager may not exist yet right after a spawn or join. Retry for up to 10 seconds.
+	protected void DXTR_TryShowHint(string message, string title, float duration, int attempt)
+	{
 		SCR_HintManagerComponent hintMgr = SCR_HintManagerComponent.GetInstance();
 		if (hintMgr)
+		{
 			hintMgr.ShowCustomHint(message, title, duration, false, EFieldManualEntryId.NONE, true);
+			return;
+		}
+
+		if (attempt < 20)
+			GetGame().GetCallqueue().CallLater(DXTR_TryShowHint, 500, false, message, title, duration, attempt + 1);
 	}
 }
