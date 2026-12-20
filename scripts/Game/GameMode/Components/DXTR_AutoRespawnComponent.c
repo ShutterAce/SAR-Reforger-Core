@@ -32,6 +32,10 @@ class DXTR_AutoRespawnComponent : ScriptComponent
 	// Map Player ID -> Death timestamp (prevents instant purge on initial death transition)
 	protected ref map<int, float> m_mPlayerDeathTimes = new map<int, float>();
 
+	// Map Player ID -> token of that player's current expiry timer (lets a stale timer recognise it was superseded)
+	protected ref map<int, int> m_mPlayerSpawnTokens = new map<int, int>();
+	protected int m_iNextSpawnToken = 0;
+
 	// Anti-Camping Tracking Maps
 	protected ref map<int, vector> m_mPlayerStationaryPos = new map<int, vector>();
 	protected ref map<int, float> m_mPlayerInactivityTime = new map<int, float>();
@@ -307,8 +311,12 @@ class DXTR_AutoRespawnComponent : ScriptComponent
 
 			// Print(string.Format("DXTR_DEBUG: SUCCESS! Created SCR_SpawnPoint for Player ID %1 at %2", playerId, spawnPos), LogLevel.NORMAL);
 
+			m_iNextSpawnToken++;
+			int token = m_iNextSpawnToken;
+			m_mPlayerSpawnTokens.Set(playerId, token);
+
 			int timeoutMS = m_iSpawnPointTimeoutSeconds * 1000;
-			GetGame().GetCallqueue().CallLater(OnSpawnPointExpired, timeoutMS, false, playerId);
+			GetGame().GetCallqueue().CallLater(OnSpawnPointExpired, timeoutMS, false, playerId, token);
 			// Print(string.Format("DXTR_DEBUG: Armed expiry timer for %1 seconds.", m_iSpawnPointTimeoutSeconds), LogLevel.NORMAL);
 		}
 	}
@@ -336,7 +344,6 @@ class DXTR_AutoRespawnComponent : ScriptComponent
 		m_mPlayerInactivityTime.Remove(playerId);
 		m_mPlayerScoutSpawned.Remove(playerId);
 
-		GetGame().GetCallqueue().Remove(OnSpawnPointExpired);
 		CleanupTempSpawnPoint(playerId);
 		CleanupCorpse(playerId);
 	}
@@ -354,14 +361,21 @@ class DXTR_AutoRespawnComponent : ScriptComponent
 		CleanupCorpse(playerId);
 	}
 
-	protected void OnSpawnPointExpired(int playerId)
+	protected void OnSpawnPointExpired(int playerId, int token)
 	{
+		// Ignore timers that were superseded by a newer death, or whose spawn point was already cleaned up
+		int currentToken;
+		if (!m_mPlayerSpawnTokens.Find(playerId, currentToken) || currentToken != token)
+			return;
+
 		// Print(string.Format("DXTR_DEBUG: OnSpawnPointExpired - Expiration timer elapsed for Player ID %1.", playerId), LogLevel.NORMAL);
 		CleanupTempSpawnPoint(playerId);
 	}
 
 	protected void CleanupTempSpawnPoint(int playerId)
 	{
+		m_mPlayerSpawnTokens.Remove(playerId);
+
 		SCR_SpawnPoint pSpawn;
 		if (m_mPlayerTempSpawns.Find(playerId, pSpawn))
 		{
@@ -391,6 +405,7 @@ class DXTR_AutoRespawnComponent : ScriptComponent
 	override void OnDelete(IEntity owner)
 	{
 		GetGame().GetCallqueue().Remove(TrackPlayerPositions);
+		GetGame().GetCallqueue().Remove(OnSpawnPointExpired);
 
 		SCR_BaseGameMode gameMode = SCR_BaseGameMode.Cast(owner);
 		if (gameMode)
