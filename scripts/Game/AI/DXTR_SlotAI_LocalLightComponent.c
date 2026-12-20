@@ -11,12 +11,18 @@ class DXTR_SlotAI_LocalLightComponent : ScriptComponent
 	[Attribute("true", UIWidgets.CheckBox, "Continuously force flashlight ON every 2 seconds (prevents AI BT from turning it off)")]
 	protected bool m_bForceLoop;
 
+	[Attribute("false", UIWidgets.CheckBox, "Run only on the server. Saves client CPU, but turn it on only after confirming the lights still show for clients.")]
+	protected bool m_bServerOnly;
+
 	protected SCR_ScenarioFrameworkSlotAI m_SlotAI;
 	protected bool m_bInitialized = false;
 
 	override void OnPostInit(IEntity owner)
 	{
 		super.OnPostInit(owner);
+
+		if (m_bServerOnly && !Replication.IsServer())
+			return;
 
 		m_SlotAI = SCR_ScenarioFrameworkSlotAI.Cast(owner.FindComponent(SCR_ScenarioFrameworkSlotAI));
 
