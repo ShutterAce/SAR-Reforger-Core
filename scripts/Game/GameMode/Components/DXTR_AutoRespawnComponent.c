@@ -17,6 +17,9 @@ class DXTR_AutoRespawnComponent : ScriptComponent
 	[Attribute("600", UIWidgets.EditBox, "Inactivity threshold in seconds before spawning anti-camping scouts", "s")]
 	protected float m_fInactivityThresholdSeconds;
 
+	[Attribute("{B3E7B8DC2BAB8ACC}Prefabs/AI/Waypoints/AIWaypoint_SearchAndDestroy.et", UIWidgets.ResourceNamePicker, "Search and Destroy waypoint prefab given to anti-camping scout teams", "et")]
+	protected ResourceName m_sSearchWaypointPrefab;
+
 	// Map Player ID -> Current tracked position (0s past)
 	protected ref map<int, vector> m_mPlayerLastPositions = new map<int, vector>();
 
@@ -224,8 +227,12 @@ class DXTR_AutoRespawnComponent : ScriptComponent
 			return;
 
 		// Create Search & Destroy Waypoint on top of player's location
-		Resource wpResource = Resource.Load("{E5A086D3176B8618}Prefabs/AI/Waypoints/AIWaypoint_SearchAndDestroy.et");
-		if (wpResource.IsValid())
+		Resource wpResource = Resource.Load(m_sSearchWaypointPrefab);
+		if (!wpResource.IsValid())
+		{
+			Print("[DXTR_AutoRespawn] ERROR: Search and Destroy waypoint prefab is invalid. Scout team has no orders.", LogLevel.ERROR);
+		}
+		else
 		{
 			EntitySpawnParams wpParams = new EntitySpawnParams();
 			wpParams.Transform[3] = playerPos;
