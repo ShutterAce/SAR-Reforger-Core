@@ -114,6 +114,8 @@ class DXTR_LimitedRespawnComponent : SCR_BaseGameModeComponent
 	protected const int POLL_INTERVAL_MS = 1000;
 	protected const int HOLD_SWEEP_INTERVAL_MS = 5000;
 	protected const int MISSING_POLLS_BEFORE_LOSS = 2;
+	protected const int IDENTITY_RETRIES = 10;
+	protected const string SESSION_KEY_PREFIX = "session:";
 
 	protected bool m_bReady = false;
 	protected int m_iDebug = 1;
@@ -129,6 +131,7 @@ class DXTR_LimitedRespawnComponent : SCR_BaseGameModeComponent
 	protected ref map<int, string> m_mPlayerIdentity = new map<int, string>();
 	protected ref map<int, bool> m_mKickScheduled = new map<int, bool>();
 	protected ref map<int, float> m_mLastDenyNoticeMs = new map<int, float>();
+	protected ref map<int, bool> m_mRegistering = new map<int, bool>();
 
 	//------------------------------------------------------------------------------------------------
 	override void OnPostInit(IEntity owner)
@@ -159,6 +162,7 @@ class DXTR_LimitedRespawnComponent : SCR_BaseGameModeComponent
 		GetGame().GetCallqueue().Remove(KickNow);
 		GetGame().GetCallqueue().Remove(ClearKickFlag);
 		GetGame().GetCallqueue().Remove(SendHint);
+		GetGame().GetCallqueue().Remove(TryRegister);
 
 		SCR_BaseGameMode gameMode = SCR_BaseGameMode.Cast(owner);
 		if (gameMode)
@@ -324,11 +328,38 @@ class DXTR_LimitedRespawnComponent : SCR_BaseGameModeComponent
 	protected void OnLRPlayerRegistered(int playerId)
 	{
 		// Identity bookkeeping must not wait for Initialise(): in Workbench the host registers before it runs
+		TryRegister(playerId, 0);
+	}
+
+	//------------------------------------------------------------------------------------------------
+	// The identity ID can be empty for a moment (or for good when the player is offline or the backend is unreachable).
+	// Retry for a few seconds, then fall back to a key that lasts only for this connection.
+	protected void TryRegister(int playerId, int attempt)
+	{
+		// One registration attempt per player at a time (the event and the startup backfill can both call this)
+		if (attempt == 0 && m_mRegistering.Contains(playerId))
+			return;
+
+		if (!GetGame().GetPlayerManager().IsPlayerConnected(playerId))
+		{
+			m_mRegistering.Remove(playerId);
+			return;
+		}
+
 		string identity = GetIdentityKey(playerId);
+		if (identity.IsEmpty() && attempt < IDENTITY_RETRIES)
+		{
+			m_mRegistering.Set(playerId, true);
+			GetGame().GetCallqueue().CallLater(TryRegister, 1000, false, playerId, attempt + 1);
+			return;
+		}
+
+		m_mRegistering.Remove(playerId);
+
 		if (identity.IsEmpty())
 		{
-			Log(0, string.Format("No identity ID for player %1. Limits cannot be enforced for this player.", playerId), LogLevel.WARNING);
-			return;
+			identity = SESSION_KEY_PREFIX + playerId.ToString();
+			Log(0, string.Format("No identity ID for player %1 after %2 tries. Using a session key (%3): reconnecting resets this player's record.", playerId, IDENTITY_RETRIES, identity), LogLevel.WARNING);
 		}
 
 		m_mPlayerIdentity.Set(playerId, identity);
@@ -530,9 +561,17 @@ class DXTR_LimitedRespawnComponent : SCR_BaseGameModeComponent
 			}
 		}
 
+		// Session keys are only meaningful for this connection, and player IDs can be reused
+		if (identity.IndexOf(SESSION_KEY_PREFIX) == 0)
+		{
+			foreach (string sessionKey, DXTR_LR_FactionState sessionState : m_mStates)
+				sessionState.m_mRecords.Remove(identity);
+		}
+
 		m_mPlayerIdentity.Remove(playerId);
 		m_mKickScheduled.Remove(playerId);
 		m_mLastDenyNoticeMs.Remove(playerId);
+		m_mRegistering.Remove(playerId);
 	}
 
 	//------------------------------------------------------------------------------------------------
