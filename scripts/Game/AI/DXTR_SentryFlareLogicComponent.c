@@ -1,4 +1,4 @@
-[ComponentEditorProps(category: "DXTR/AI", description: "Fires an illumination flare overhead, dispatches nearby friendly groups to search along the bearing of the spotted target, and reports launches through a static event.")]
+[ComponentEditorProps(category: "DXTR/AI", description: "Fires an illumination flare overhead, dispatches nearby friendly groups to search along the bearing of the spotted target, and reports launches to DXTR_CampaignProgressComponent.")]
 class DXTR_SentryFlareLogicComponentClass : ScriptComponentClass
 {
 }
@@ -65,6 +65,9 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 	[Attribute("0", UIWidgets.EditBox, "Seconds after an alert before responder waypoints are removed. 0 = remove only when the threat clears or the sentry dies.")]
 	protected float m_fWaypointLifetime;
 
+	[Attribute("false", UIWidgets.CheckBox, "If true, the sentry goes blind for good when the member carrying its perception dies or is removed (killing that member disables the flare). If false, it keeps watching through a surviving member.")]
+	protected bool m_bLeaderLossBlindsSentry;
+
 	[Attribute("false", UIWidgets.CheckBox, "Enable verbose script console debug logging")]
 	protected bool m_bDebugMode;
 
@@ -84,6 +87,7 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 	protected ref array<AIAgent> m_aAgentsCache = new array<AIAgent>();
 	protected ref array<AIWaypoint> m_aResponderWaypoints = new array<AIWaypoint>();
 	protected PerceptionComponent m_PerceptionComp;
+	protected IEntity m_PerceptionOwner;     // entity carrying m_PerceptionComp (weak: becomes null when deleted)
 	protected Faction m_SentryFaction;
 
 	//------------------------------------------------------------------------------------------------
@@ -153,6 +157,32 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 			StopScanLoop();
 			ClearResponderWaypoints();
 			return;
+		}
+
+		// The perception component lives on a member of the group. If that member was deleted (garbage collection,
+		// despawn) or has died, look for one on a surviving member instead of scanning through a dead pointer.
+		if (!m_PerceptionComp || !IsPerceptionOwnerAlive())
+		{
+			// Optional behavior: losing the member that carries the perception disables the sentry for good
+			if (m_bLeaderLossBlindsSentry)
+			{
+				if (m_bDebugMode)
+					Print(string.Format("[DXTR_Flare] Perception owner lost for %1. Sentry is blind.", GetOwner().GetName()), LogLevel.NORMAL);
+
+				m_PerceptionComp = null;
+				StopScanLoop();
+				ClearResponderWaypoints();
+				return;
+			}
+
+			m_PerceptionComp = null;
+			FindPerceptionInHierarchy(GetOwner());
+
+			if (!m_PerceptionComp || !IsPerceptionOwnerAlive())
+				return;
+
+			if (m_bDebugMode)
+				Print(string.Format("[DXTR_Flare] Reacquired PerceptionComponent for: %1", GetOwner().GetName()), LogLevel.NORMAL);
 		}
 
 		m_aTargets.Clear();
@@ -246,6 +276,21 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 		}
 
 		return null;
+	}
+
+	//------------------------------------------------------------------------------------------------
+	// False when the character carrying the perception component is dead or gone
+	protected bool IsPerceptionOwnerAlive()
+	{
+		IEntity perceptionOwner = m_PerceptionOwner;
+		if (!perceptionOwner)
+			return false;
+
+		SCR_CharacterControllerComponent controller = SCR_CharacterControllerComponent.Cast(perceptionOwner.FindComponent(SCR_CharacterControllerComponent));
+		if (!controller)
+			return true;
+
+		return (controller.GetLifeState() == ECharacterLifeState.ALIVE);
 	}
 
 	//------------------------------------------------------------------------------------------------
@@ -394,44 +439,48 @@ class DXTR_SentryFlareLogicComponent : ScriptComponent
 	}
 
 	//------------------------------------------------------------------------------------------------
+	protected bool TryPerceptionFrom(IEntity ent)
+	{
+		if (!ent)
+			return false;
+
+		PerceptionComponent comp = PerceptionComponent.Cast(ent.FindComponent(PerceptionComponent));
+		if (!comp)
+			return false;
+
+		m_PerceptionComp = comp;
+		m_PerceptionOwner = ent;
+		return true;
+	}
+
+	//------------------------------------------------------------------------------------------------
 	protected void FindPerceptionInHierarchy(IEntity owner)
 	{
-		m_PerceptionComp = PerceptionComponent.Cast(owner.FindComponent(PerceptionComponent));
-		if (m_PerceptionComp)
+		m_PerceptionComp = null;
+		m_PerceptionOwner = null;
+
+		if (TryPerceptionFrom(owner))
 			return;
 
 		SCR_AIGroup group = SCR_AIGroup.Cast(owner);
 		if (group)
 		{
-			IEntity leader = group.GetLeaderEntity();
-			if (leader)
-			{
-				m_PerceptionComp = PerceptionComponent.Cast(leader.FindComponent(PerceptionComponent));
-				if (m_PerceptionComp)
-					return;
-			}
+			if (TryPerceptionFrom(group.GetLeaderEntity()))
+				return;
 
 			array<AIAgent> agents = {};
 			group.GetAgents(agents);
 			foreach (AIAgent agent : agents)
 			{
-				if (!agent)
-					continue;
-				IEntity agentEnt = agent.GetControlledEntity();
-				if (agentEnt)
-				{
-					m_PerceptionComp = PerceptionComponent.Cast(agentEnt.FindComponent(PerceptionComponent));
-					if (m_PerceptionComp)
-						return;
-				}
+				if (agent && TryPerceptionFrom(agent.GetControlledEntity()))
+					return;
 			}
 		}
 
 		IEntity child = owner.GetChildren();
 		while (child)
 		{
-			m_PerceptionComp = PerceptionComponent.Cast(child.FindComponent(PerceptionComponent));
-			if (m_PerceptionComp)
+			if (TryPerceptionFrom(child))
 				return;
 
 			child = child.GetSibling();
