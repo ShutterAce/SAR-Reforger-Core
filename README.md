@@ -51,3 +51,15 @@ These components can be used individually or in combination with each other as n
 1. Add `SAR_Reforger_Core` as a dependency to your project and attach the desired `DXTR_` components to your `GameMode` entity.
 2. Assign `Configs/NameTags/DXTR_NametagFriendlies.conf` to `SCR_NametagConfigComponent` on your `GameMode` entity to enable 20m friendly nametags.
 3. Add `DXTR_SentryFlareLogicComponent` directly to the specific AI group or character intended to use it.
+
+---
+
+## Disclosure
+
+Contains AI-assisted content.
+
+## License
+
+Copyright (c) 2026 ShutterAce66
+
+This project is licensed under the **Arma Public License Share Alike (APL-SA)**. See the [LICENSE](LICENSE) file or [Bohemia Interactive's License Page](https://www.bohemia.net/community/licenses/arma-public-license-share-alike) for details.
